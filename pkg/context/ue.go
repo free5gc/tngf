@@ -275,6 +275,11 @@ func (ue *TNGFUe) Remove() {
 	for _, pduSession := range ue.PduSessionList {
 		tngfSelf.DeleteTEID(pduSession.GTPConnection.IncomingTEID)
 	}
+	// The pool is keyed by Calling Station ID. Only delete our own session: after a
+	// reconnect the same key may already hold a newer session that must stay.
+	if ue.RadiusSession != nil {
+		tngfSelf.RadiusSessionPool.CompareAndDelete(ue.RadiusSession.CallingStationID, ue.RadiusSession)
+	}
 }
 
 func (ue *TNGFUe) FindPDUSession(pduSessionID int64) *PDUSession {
