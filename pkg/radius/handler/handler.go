@@ -345,7 +345,14 @@ func HandleRadiusAccessRequest(udpConn *net.UDPConn, tngfAddr, ueAddr *net.UDPAd
 			ue.UserName = userName
 
 			// Send Initial UE Message
-			ngap_message.SendInitialUEMessage(selectedAMF, ue, nasPDU)
+			if sent, cause := ngap_message.SendInitialUEMessage(selectedAMF, ue, nasPDU); !sent {
+				radiusLog.Errorf("Send Initial UE Message failed: %s", cause)
+				session.ThisUE = nil
+				ue.AMF = nil
+				ue.RadiusSession = nil
+				tngfSelf.DeleteTngfUe(ue.RanUeNgapId)
+				return
+			}
 		} else {
 			session.Auth = message.Auth
 			session.PktId = message.PktID

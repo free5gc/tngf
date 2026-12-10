@@ -278,7 +278,7 @@ func SendUEContextReleaseRequest(
 
 func SendInitialUEMessage(amf *context.TNGFAMF,
 	ue *context.TNGFUe, nasPdu []byte,
-) {
+) (bool, string) {
 	ngaplog.Infoln("[TNGF] Send Initial UE Message")
 	// Attach To AMF
 
@@ -291,11 +291,12 @@ func SendInitialUEMessage(amf *context.TNGFAMF,
 	if err != nil {
 		additionalCause = ngap_metrics.NGAP_MSG_BUILD_ERR
 		ngaplog.Errorf("Build Initial UE Message failed : %+v\n", err)
-		return
+		return false, additionalCause
 	}
 
 	isInitialUEMessageSent, additionalCause = SendToAmf(amf, pkt)
 	// ue.AttachAMF()
+	return isInitialUEMessageSent, additionalCause
 }
 
 func SendUplinkNASTransport(
