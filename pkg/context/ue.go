@@ -273,7 +273,7 @@ func (ue *TNGFUe) Remove() {
 	tngfSelf.DeleteIKESecurityAssociation(ue.TNGFIKESecurityAssociation.LocalSPI)
 	tngfSelf.DeleteInternalUEIPAddr(ue.IPSecInnerIP.String())
 	for _, pduSession := range ue.PduSessionList {
-		tngfSelf.DeleteTEID(pduSession.GTPConnection.IncomingTEID)
+		pduSession.deleteIncomingTEID(tngfSelf)
 	}
 	// The pool is keyed by Calling Station ID. Only delete our own session: after a
 	// reconnect the same key may already hold a newer session that must stay.
@@ -301,6 +301,19 @@ func (ue *TNGFUe) CreatePDUSession(pduSessionID int64, snssai ie.SNSSAI) (*PDUSe
 	}
 	ue.PduSessionList[pduSessionID] = pduSession
 	return pduSession, nil
+}
+
+// DeletePDUSession removes the session and its incoming TEID mapping.
+func (ue *TNGFUe) DeletePDUSession(pduSessionID int64) {
+	ue.PduSessionList[pduSessionID].deleteIncomingTEID(TNGFSelf())
+	delete(ue.PduSessionList, pduSessionID)
+}
+
+func (pduSession *PDUSession) deleteIncomingTEID(self *TNGFContext) {
+	if pduSession == nil || pduSession.GTPConnection == nil || pduSession.GTPConnection.IncomingTEID == 0 {
+		return
+	}
+	self.DeleteTEID(pduSession.GTPConnection.IncomingTEID)
 }
 
 // When TNGF send CREATE_CHILD_SA request to N3UE, the inbound SPI of childSA will be only stored first until
