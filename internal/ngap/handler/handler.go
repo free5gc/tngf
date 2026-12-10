@@ -2145,7 +2145,7 @@ func HandlePDUSessionResourceReleaseCommand(
 		} else {
 			ngapLog.Warnf("No corresponding Child SA found for PDU Session ID [%d].", pduSessionId)
 		}
-		delete(ue.PduSessionList, pduSessionId)
+		ue.DeletePDUSession(pduSessionId)
 
 		releaseItem := ie.PDUSessionResourceReleasedItemRelRes{
 			PDUSessionID: item.PDUSessionID,
