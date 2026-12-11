@@ -239,6 +239,9 @@ func HandleRadiusAccessRequest(udpConn *net.UDPConn, tngfAddr, ueAddr *net.UDPAd
 		}
 
 		// Send Initial UE Message or Uplink NAS Transport
+		session.NASMu.Lock()
+		defer session.NASMu.Unlock()
+
 		if session.ThisUE == nil {
 			// print AN parameters
 			radiusLog.Debug("Select AMF with the following AN parameters:")

@@ -3,7 +3,9 @@ package message_test
 import (
 	"testing"
 
+	"github.com/free5gc/sctp"
 	ngap_message "github.com/free5gc/tngf/internal/ngap/message"
+	"github.com/free5gc/tngf/pkg/context"
 	ngap_metrics "github.com/free5gc/util/metrics/ngap"
 )
 
@@ -15,6 +17,16 @@ import (
 func TestSendInitialUEMessageReportsFailure(t *testing.T) {
 	setupTestContext()
 	nasPdu := []byte{0x7e, 0x00, 0x41, 0x01, 0x02, 0x03}
+
+	t.Run("SCTPWriteFailure", func(t *testing.T) {
+		// An invalid descriptor exercises SCTPConn.Write without a live AMF.
+		amf := &context.TNGFAMF{SCTPConn: sctp.NewSCTPConn(-1, nil)}
+		sent, cause := ngap_message.SendInitialUEMessage(amf, testTNGFUe(), nasPdu)
+		if sent || cause != ngap_metrics.SCTP_SOCKET_WRITE_ERR {
+			t.Fatalf("SendInitialUEMessage() = (%v, %q), want (false, %q)",
+				sent, cause, ngap_metrics.SCTP_SOCKET_WRITE_ERR)
+		}
+	})
 
 	t.Run("NilAMF", func(t *testing.T) {
 		sent, cause := ngap_message.SendInitialUEMessage(nil, testTNGFUe(), nasPdu)
