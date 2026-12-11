@@ -239,6 +239,9 @@ func HandleRadiusAccessRequest(udpConn *net.UDPConn, tngfAddr, ueAddr *net.UDPAd
 		}
 
 		// Send Initial UE Message or Uplink NAS Transport
+		session.NASMu.Lock()
+		defer session.NASMu.Unlock()
+
 		if session.ThisUE == nil {
 			// print AN parameters
 			radiusLog.Debug("Select AMF with the following AN parameters:")
@@ -345,7 +348,14 @@ func HandleRadiusAccessRequest(udpConn *net.UDPConn, tngfAddr, ueAddr *net.UDPAd
 			ue.UserName = userName
 
 			// Send Initial UE Message
-			ngap_message.SendInitialUEMessage(selectedAMF, ue, nasPDU)
+			if sent, cause := ngap_message.SendInitialUEMessage(selectedAMF, ue, nasPDU); !sent {
+				radiusLog.Errorf("Send Initial UE Message failed: %s", cause)
+				session.ThisUE = nil
+				ue.AMF = nil
+				ue.RadiusSession = nil
+				tngfSelf.DeleteTngfUe(ue.RanUeNgapId)
+				return
+			}
 		} else {
 			session.Auth = message.Auth
 			session.PktId = message.PktID
