@@ -1274,6 +1274,11 @@ func HandleDownlinkNASTransport(amf *context.TNGFAMF, message *ngapMessage.Downl
 		}
 	}
 
+	if tngfUe.AMF != amf {
+		ngapLog.Warn("Downlink NAS Transport: AMF mismatch")
+		return
+	}
+
 	if amfUeNgapID != nil {
 		if tngfUe.AmfUeNgapId == context.AmfUeNgapIdUnspecified {
 			ngapLog.Tracef("Create new logical UE-associated NG-connection")
