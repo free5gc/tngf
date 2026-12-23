@@ -562,8 +562,12 @@ func HandleInitialContextSetupRequest(amf *context.TNGFAMF, message *ngapMessage
 			transfer := ie.PDUSessionResourceSetupRequestTransfer{}
 			err := transfer.Read(aper.NewPerBitData([]byte(*item.PDUSessionResourceSetupRequestTransfer)))
 			if err != nil {
-				ngapLog.Errorf("[PDUSessionID: %d] PDUSessionResourceSetupRequestTransfer Decode Error: %+v\n",
+				ngapLog.Errorf("[PDUSessionID: %d] PDUSessionResourceSetupRequestTransfer Decode Error: %+v",
 					pduSessionID, err)
+				if failure := buildSetupTransferDecodeFailure(err); failure != nil {
+					ngap_message.AppendPDUSessionResourceFailedToSetupListCxtRes(failedListCxtRes, pduSessionID, failure)
+				}
+				continue
 			}
 
 			pduSession, err := tngfUe.CreatePDUSession(pduSessionID, snssai)
@@ -588,7 +592,9 @@ func HandleInitialContextSetupRequest(amf *context.TNGFAMF, message *ngapMessage
 			} else {
 				// Delete the pdusession store in UE conext
 				delete(tngfUe.PduSessionList, pduSessionID)
-				ngap_message.AppendPDUSessionResourceFailedToSetupListCxtRes(failedListCxtRes, pduSessionID, resTransfer)
+				if resTransfer != nil {
+					ngap_message.AppendPDUSessionResourceFailedToSetupListCxtRes(failedListCxtRes, pduSessionID, resTransfer)
+				}
 			}
 		}
 	}
@@ -677,6 +683,38 @@ func HandleInitialContextSetupRequest(amf *context.TNGFAMF, message *ngapMessage
 	metricStatusOk = true
 }
 
+func buildSetupTransferDecodeFailure(err error) []byte {
+	var abstractSyntaxErr *ie.AbstractSyntaxErr
+	if errors.As(err, &abstractSyntaxErr) {
+		if cause, causeErr := abstractSyntaxErr.GetCause(); causeErr == nil && cause != nil {
+			return buildSetupFailureTransfer(cause)
+		}
+		return buildSetupFailureTransfer(buildCause(&ie.CauseProtocol{Value: ie.CauseProtocolPresentUnspecified}))
+	}
+	return buildSetupFailureTransfer(buildCause(&ie.CauseProtocol{Value: ie.CauseProtocolPresentTransferSyntaxError}))
+}
+
+func buildSetupFailureTransfer(cause *ie.Cause) []byte {
+	transfer, err := ngap_message.BuildPDUSessionResourceSetupUnsuccessfulTransfer(*cause, nil)
+	if err != nil {
+		ngapLog.Errorf("Build PDUSessionResourceSetupUnsuccessfulTransfer Error: %+v", err)
+		return nil
+	}
+	return transfer
+}
+
+func validateQosFlowSetupRequestList(list *ie.QosFlowSetupRequestList) error {
+	if len(list.List) == 0 {
+		return errors.New("QoS flow setup list is empty")
+	}
+	for _, item := range list.List {
+		if item.QosFlowIdentifier == nil || item.QosFlowLevelQosParameters == nil {
+			return errors.New("QoS flow setup item is missing a mandatory field")
+		}
+	}
+	return nil
+}
+
 // handlePDUSessionResourceSetupRequestTransfer parse and store needed information from NGAP
 // and setup user plane connection for UE
 // Parameters:
@@ -750,6 +788,12 @@ func handlePDUSessionResourceSetupRequestTransfer(ue *context.TNGFUe, pduSession
 		return false, responseTransfer
 	}
 
+	if err := validateQosFlowSetupRequestList(qosFlowSetupRequestList); err != nil {
+		ngapLog.Errorf("[PDUSessionID: %d] %v", pduSession.Id, err)
+		cause = buildCause(&ie.CauseProtocol{Value: ie.CauseProtocolPresentTransferSyntaxError})
+		return false, buildSetupFailureTransfer(cause)
+	}
+
 	pduSession.Ambr = pduSessionAMBR
 	pduSession.Type = pduSessionType
 	pduSession.NetworkInstance = networkInstance
@@ -805,10 +849,6 @@ func handlePDUSessionResourceSetupRequestTransfer(ue *context.TNGFUe, pduSession
 
 	// TODO: apply qos rule
 	for _, item := range qosFlowSetupRequestList.List {
-		if item.QosFlowIdentifier == nil || item.QosFlowLevelQosParameters == nil {
-			ngapLog.Error("QoS flow setup item is missing a mandatory field")
-			continue
-		}
 		// QoS Flow
 		qosFlow := new(context.QosFlow)
 		qosFlow.Identifier = item.QosFlowIdentifier.Value
@@ -1470,13 +1510,16 @@ func HandlePDUSessionResourceSetupRequest(amf *context.TNGFAMF, message *ngapMes
 				continue
 			}
 			pduSessionID := item.PDUSessionID.Value
-			pduSessionEstablishmentAccept = item.PDUSessionNASPDU
 			snssai := item.SNSSAI
 			transfer := ie.PDUSessionResourceSetupRequestTransfer{}
 			err := transfer.Read(aper.NewPerBitData([]byte(*item.PDUSessionResourceSetupRequestTransfer)))
 			if err != nil {
-				ngapLog.Errorf("[PDUSessionID: %d] PDUSessionResourceSetupRequestTransfer Decode Error: %+v\n",
+				ngapLog.Errorf("[PDUSessionID: %d] PDUSessionResourceSetupRequestTransfer Decode Error: %+v",
 					pduSessionID, err)
+				if failure := buildSetupTransferDecodeFailure(err); failure != nil {
+					ngap_message.AppendPDUSessionResourceFailedToSetupListSURes(failedListSURes, pduSessionID, failure)
+				}
+				continue
 			}
 
 			pduSession, err := tngfUe.CreatePDUSession(pduSessionID, *snssai)
@@ -1494,13 +1537,16 @@ func HandlePDUSessionResourceSetupRequest(amf *context.TNGFAMF, message *ngapMes
 
 			success, resTransfer := handlePDUSessionResourceSetupRequestTransfer(tngfUe, pduSession, transfer)
 			if success {
+				pduSessionEstablishmentAccept = item.PDUSessionNASPDU
 				// Append this PDU session to unactivated PDU session list
 				tngfUe.TemporaryPDUSessionSetupData.UnactivatedPDUSession = append(
 					tngfUe.TemporaryPDUSessionSetupData.UnactivatedPDUSession, pduSessionID)
 			} else {
 				// Delete the pdusession store in UE conext
 				delete(tngfUe.PduSessionList, pduSessionID)
-				ngap_message.AppendPDUSessionResourceFailedToSetupListSURes(failedListSURes, pduSessionID, resTransfer)
+				if resTransfer != nil {
+					ngap_message.AppendPDUSessionResourceFailedToSetupListSURes(failedListSURes, pduSessionID, resTransfer)
+				}
 			}
 		}
 	}
