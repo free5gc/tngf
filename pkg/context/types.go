@@ -13,7 +13,7 @@ type TNGFNFInfo struct {
 }
 
 type GlobalTNGFID struct {
-	PLMNID PLMNID `yaml:"PLMNID" valid:"required"`
+	PLMNID PLMNID `yaml:"plmnId" valid:"required"`
 	TNGFID uint32 `yaml:"TNGFID" valid:"range(0|65535),required"` // with length 2 bytes
 }
 
@@ -23,13 +23,13 @@ type SupportedTAItem struct {
 }
 
 type BroadcastPLMNItem struct {
-	PLMNID              PLMNID             `yaml:"PLMNID" valid:"required"`
+	PLMNID              PLMNID             `yaml:"plmnId" valid:"required"`
 	TAISliceSupportList []SliceSupportItem `yaml:"TAISliceSupportList" valid:"required"`
 }
 
 type PLMNID struct {
-	Mcc string `yaml:"MCC" valid:"numeric,stringlength(3|3),required"`
-	Mnc string `yaml:"MNC" valid:"numeric,stringlength(2|3),required"`
+	Mcc string `yaml:"mcc" valid:"numeric,stringlength(3|3),required"`
+	Mnc string `yaml:"mnc" valid:"numeric,stringlength(2|3),required"`
 }
 
 type SliceSupportItem struct {
@@ -37,8 +37,8 @@ type SliceSupportItem struct {
 }
 
 type SNSSAIItem struct {
-	SST string `yaml:"SST" valid:"hexadecimal,stringlength(1|1),required"`
-	SD  string `yaml:"SD,omitempty" valid:"hexadecimal,stringlength(6|6),required"`
+	SST string `yaml:"sst" valid:"hexadecimal,stringlength(1|1),required"`
+	SD  string `yaml:"sd,omitempty" valid:"hexadecimal,stringlength(6|6),required"`
 }
 
 type AMFSCTPAddresses struct {
