@@ -1139,6 +1139,11 @@ func HandleUEContextReleaseCommand(amf *context.TNGFAMF, message *ngapMessage.UE
 		return
 	}
 
+	if tngfUe.AMF != amf {
+		ngapLog.Warn("UE Context Release Command: AMF mismatch")
+		return
+	}
+
 	if cause != nil {
 		printAndGetCause(cause)
 	}
