@@ -23,6 +23,9 @@ const (
 const pendingChildSALifetime = 5 * time.Minute
 
 type RadiusSession struct {
+	// Serialize NAS requests so UE access cannot overlap an initial-send rollback.
+	NASMu sync.Mutex
+
 	CallingStationID string
 	State            uint8
 
