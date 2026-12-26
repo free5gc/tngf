@@ -319,6 +319,8 @@ func HandleRadiusAccessRequest(udpConn *net.UDPConn, tngfAddr, ueAddr *net.UDPAd
 
 			// Create UE context
 			ue := tngfSelf.NewTngfUe()
+			ue.NASMu.Lock()
+			defer ue.NASMu.Unlock()
 
 			// Relative context
 			session.ThisUE = ue
@@ -347,9 +349,11 @@ func HandleRadiusAccessRequest(udpConn *net.UDPConn, tngfAddr, ueAddr *net.UDPAd
 			// Send Initial UE Message
 			ngap_message.SendInitialUEMessage(selectedAMF, ue, nasPDU)
 		} else {
+			ue := session.ThisUE
+			ue.NASMu.Lock()
+			defer ue.NASMu.Unlock()
 			session.Auth = message.Auth
 			session.PktId = message.PktID
-			ue := session.ThisUE
 			amf := ue.AMF
 
 			ue.RadiusConnection = &context.UDPSocketInfo{

@@ -2,6 +2,9 @@ package context
 
 import (
 	"bytes"
+	"maps"
+	"slices"
+	"sync"
 
 	"github.com/free5gc/ngap/aper"
 	"github.com/free5gc/ngap/ie"
@@ -48,7 +51,12 @@ func (amf *TNGFAMF) init(sctpAddr string, conn *sctp.SCTPConn) {
 	amf.TngfUeList = make(map[int64]*TNGFUe)
 }
 
+// ueListMu guards every AMF's TngfUeList and the listed UEs' serving AMF and ID. No I/O under it.
+var ueListMu sync.Mutex
+
 func (amf *TNGFAMF) FindUeByAmfUeNgapID(id int64) *TNGFUe {
+	ueListMu.Lock()
+	defer ueListMu.Unlock()
 	for _, tngfUe := range amf.TngfUeList {
 		if tngfUe.AmfUeNgapId == id {
 			return tngfUe
@@ -58,7 +66,11 @@ func (amf *TNGFAMF) FindUeByAmfUeNgapID(id int64) *TNGFUe {
 }
 
 func (amf *TNGFAMF) RemoveAllRelatedUe() {
-	for _, ue := range amf.TngfUeList {
+	// Snapshot first: Remove takes ueListMu itself.
+	ueListMu.Lock()
+	ues := slices.Collect(maps.Values(amf.TngfUeList))
+	ueListMu.Unlock()
+	for _, ue := range ues {
 		ue.Remove()
 	}
 }
