@@ -52,6 +52,8 @@ type TNGFUe struct {
 
 	/* Relative Context */
 	AMF *TNGFAMF
+	// NASMu serializes NAS processing while registration can still change the serving AMF
+	NASMu sync.Mutex
 
 	/* PDU Session */
 	PduSessionList map[int64]*PDUSession // pduSessionId as key
@@ -268,11 +270,13 @@ func (ue *TNGFUe) init(ranUeNgapId int64) {
 }
 
 func (ue *TNGFUe) Remove() {
+	ue.NASMu.Lock()
 	// remove from AMF context
 	ue.DetachAMF()
 	// remove from TNGF context
 	tngfSelf := TNGFSelf()
 	tngfSelf.DeleteTngfUe(ue.RanUeNgapId)
+	ue.NASMu.Unlock()
 	tngfSelf.DeleteIKESecurityAssociation(ue.TNGFIKESecurityAssociation.LocalSPI)
 	tngfSelf.DeleteInternalUEIPAddr(ue.IPSecInnerIP.String())
 	for _, pduSession := range ue.PduSessionList {
@@ -424,6 +428,8 @@ func (ue *TNGFUe) RangeChildSA(fn func(uint32, *ChildSecurityAssociation)) {
 
 func (ue *TNGFUe) AttachAMF(sctpAddr string) bool {
 	if amf, ok := tngfContext.AMFPoolLoad(sctpAddr); ok {
+		ueListMu.Lock()
+		defer ueListMu.Unlock()
 		amf.TngfUeList[ue.RanUeNgapId] = ue
 		ue.AMF = amf
 		return true
@@ -433,8 +439,30 @@ func (ue *TNGFUe) AttachAMF(sctpAddr string) bool {
 }
 
 func (ue *TNGFUe) DetachAMF() {
-	if ue.AMF == nil {
+	ueListMu.Lock()
+	defer ueListMu.Unlock()
+	if ue.AMF == nil || ue.AMF.TngfUeList[ue.RanUeNgapId] != ue {
 		return
 	}
 	delete(ue.AMF.TngfUeList, ue.RanUeNgapId)
+}
+
+// MoveToAMF makes amf the serving AMF, replacing the AMF UE NGAP ID. It changes nothing and
+// returns false if either AMF lists another UE under this RAN UE NGAP ID. The caller holds NASMu.
+func (ue *TNGFUe) MoveToAMF(amf *TNGFAMF, amfUeNgapID int64) bool {
+	ueListMu.Lock()
+	defer ueListMu.Unlock()
+	if ue.AMF == nil || amf == nil || amf.TngfUeList == nil {
+		return false
+	}
+	// The RADIUS path sets ue.AMF without a list entry, so absent is fine.
+	for _, a := range []*TNGFAMF{ue.AMF, amf} {
+		if entry := a.TngfUeList[ue.RanUeNgapId]; entry != nil && entry != ue {
+			return false
+		}
+	}
+	delete(ue.AMF.TngfUeList, ue.RanUeNgapId)
+	amf.TngfUeList[ue.RanUeNgapId] = ue
+	ue.AMF, ue.AmfUeNgapId = amf, amfUeNgapID
+	return true
 }

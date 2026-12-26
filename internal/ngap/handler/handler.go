@@ -501,15 +501,16 @@ func HandleInitialContextSetupRequest(amf *context.TNGFAMF, message *ngapMessage
 			// TODO: build cause and handle error
 			// Cause: Unknown local UE NGAP ID
 			return
-		} else if tngfUe.AmfUeNgapId != amfUeNgapID.Value {
-			// TODO: build cause and handle error
-			// Cause: Inconsistent remote UE NGAP ID
-			return
 		}
 	}
 
-	tngfUe.AmfUeNgapId = amfUeNgapID.Value
-	tngfUe.RanUeNgapId = ranUeNgapID.Value
+	tngfUe.NASMu.Lock()
+	defer tngfUe.NASMu.Unlock()
+	if tngfUe.AMF != amf || tngfUe.AmfUeNgapId != amfUeNgapID.Value {
+		// TODO: build cause and handle error
+		// Cause: Inconsistent remote UE NGAP ID
+		return
+	}
 
 	if pduSessionResourceSetupListCxtReq != nil {
 		if ueAggregateMaximumBitRate != nil {
@@ -1205,6 +1206,34 @@ func encapNasMsgToEnvelope(nasPDU *ie.NASPDU) []byte {
 	return nasEnv
 }
 
+// Direct re-allocation during registration (TS 38.413 §8.6.2.2, TS 23.502 §4.2.2.2.3).
+func isAMFRedirection(ue *context.TNGFUe, amf *context.TNGFAMF, oldAMF *ie.AMFName) bool {
+	owner := ue.AMF
+	if oldAMF == nil || owner == nil || owner.AMFName == nil || amf.AMFName == nil {
+		return false
+	}
+	if oldAMF.Value != owner.AMFName.Value || owner.AMFName.Value == "" ||
+		amf.AMFName.Value == "" || amf.AMFName.Value == owner.AMFName.Value {
+		return false
+	}
+	if ue.RadiusSession == nil || ue.RadiusSession.ThisUE != ue || ue.RadiusSession.State != handler.EAP5GNAS ||
+		ue.SignallingIPsecSAEstablished || len(ue.Ktngf) != 0 {
+		return false
+	}
+	if conn := ue.RadiusConnection; conn == nil || conn.Conn == nil || conn.UEAddr == nil {
+		return false
+	}
+	if current, _ := context.TNGFSelf().UePoolLoad(ue.RanUeNgapId); current != ue {
+		return false
+	}
+	for _, a := range []*context.TNGFAMF{owner, amf} {
+		if pooled, _ := context.TNGFSelf().AMFPoolLoad(a.SCTPAddr); pooled != a {
+			return false
+		}
+	}
+	return true
+}
+
 func HandleDownlinkNASTransport(amf *context.TNGFAMF, message *ngapMessage.DownlinkNASTransport) {
 	ngapLog.Infoln("[TNGF] Handle Downlink NAS Transport")
 
@@ -1274,14 +1303,25 @@ func HandleDownlinkNASTransport(amf *context.TNGFAMF, message *ngapMessage.Downl
 		}
 	}
 
-	if amfUeNgapID != nil {
-		if tngfUe.AmfUeNgapId == context.AmfUeNgapIdUnspecified {
-			ngapLog.Tracef("Create new logical UE-associated NG-connection")
-			tngfUe.AmfUeNgapId = amfUeNgapID.Value
-		} else if tngfUe.AmfUeNgapId != amfUeNgapID.Value {
-			ngapLog.Warn("AMFUENGAPID unmatched")
+	tngfUe.NASMu.Lock()
+	defer tngfUe.NASMu.Unlock()
+
+	switch {
+	case tngfUe.AMF != amf:
+		if len(nasPDU.Value) == 0 || !isAMFRedirection(tngfUe, amf, oldAMF) ||
+			!tngfUe.MoveToAMF(amf, amfUeNgapID.Value) {
+			ngapLog.Warn("Downlink NAS Transport: AMF mismatch")
 			return
 		}
+	case oldAMF != nil && amf.AMFName != nil && oldAMF.Value == amf.AMFName.Value:
+		ngapLog.Warn("Downlink NAS Transport: Old AMF names the sending AMF")
+		return
+	case tngfUe.AmfUeNgapId == context.AmfUeNgapIdUnspecified:
+		ngapLog.Tracef("Create new logical UE-associated NG-connection")
+		tngfUe.AmfUeNgapId = amfUeNgapID.Value
+	case tngfUe.AmfUeNgapId != amfUeNgapID.Value:
+		ngapLog.Warn("AMFUENGAPID unmatched")
+		return
 	}
 
 	if oldAMF != nil {
