@@ -805,59 +805,22 @@ func BuildPDUSessionResourceReleaseResponse(
 	}).MarshalBinary()
 }
 
-func BuildErrorIndication(*int64, *int64, *ie.Cause, *ie.CriticalityDiagnostics) ([]byte, error) {
-	// 	pdu.Present = ngapType.NGAPPDUPresentInitiatingMessage
-	// 	pdu.InitiatingMessage = new(ngapType.InitiatingMessage)
-	//
-	// 	initiatingMessage := pdu.InitiatingMessage
-	// 	initiatingMessage.ProcedureCode.Value = ngapType.ProcedureCodeErrorIndication
-	// 	initiatingMessage.Criticality.Value = ngapType.CriticalityPresentIgnore
-	//
-	// 	initiatingMessage.Value.Present = ngapType.InitiatingMessagePresentErrorIndication
-	// 	initiatingMessage.Value.ErrorIndication = new(ngapType.ErrorIndication)
-	//
-	// 	errorIndication := initiatingMessage.Value.ErrorIndication
-	// 	errorIndicationIEs := &errorIndication.ProtocolIEs
-	//
-	// 	if amfUENGAPID != nil && ranUENGAPID != nil {
-	// 		// AMF UE NGAP ID
-	// 		ie := ngapType.ErrorIndicationIEs{}
-	// 		ie.Id.Value = ngapType.ProtocolIEIDAMFUENGAPID
-	// 		ie.Criticality.Value = ngapType.CriticalityPresentIgnore
-	// 		ie.Value.Present = ngapType.ErrorIndicationIEsPresentAMFUENGAPID
-	// 		ie.Value.AMFUENGAPID = &ngapType.AMFUENGAPID{Value: *amfUENGAPID}
-	// 		errorIndicationIEs.List = append(errorIndicationIEs.List, ie)
-	//
-	// 		// RAN UE NGAP ID
-	// 		ie = ngapType.ErrorIndicationIEs{}
-	// 		ie.Id.Value = ngapType.ProtocolIEIDRANUENGAPID
-	// 		ie.Criticality.Value = ngapType.CriticalityPresentIgnore
-	// 		ie.Value.Present = ngapType.ErrorIndicationIEsPresentRANUENGAPID
-	// 		ie.Value.RANUENGAPID = &ngapType.RANUENGAPID{Value: *ranUENGAPID}
-	// 		errorIndicationIEs.List = append(errorIndicationIEs.List, ie)
-	// 	}
-	//
-	// 	// Cause
-	// 	if cause != nil {
-	// 		ie := ngapType.ErrorIndicationIEs{}
-	// 		ie.Id.Value = ngapType.ProtocolIEIDCause
-	// 		ie.Criticality.Value = ngapType.CriticalityPresentIgnore
-	// 		ie.Value.Present = ngapType.ErrorIndicationIEsPresentCause
-	// 		ie.Value.Cause = cause
-	// 		errorIndicationIEs.List = append(errorIndicationIEs.List, ie)
-	// 	}
-	//
-	// 	// Criticality Diagnostics
-	// 	if criticalityDiagnostics != nil {
-	// 		ie := ngapType.ErrorIndicationIEs{}
-	// 		ie.Id.Value = ngapType.ProtocolIEIDCriticalityDiagnostics
-	// 		ie.Criticality.Value = ngapType.CriticalityPresentIgnore
-	// 		ie.Value.Present = ngapType.ErrorIndicationIEsPresentCriticalityDiagnostics
-	// 		ie.Value.CriticalityDiagnostics = criticalityDiagnostics
-	// 		errorIndicationIEs.List = append(errorIndicationIEs.List, ie)
-	// 	}
-	//
-	return nil, errBuilderNotImplemented
+func BuildErrorIndication(
+	amfUENGAPID, ranUENGAPID *int64,
+	cause *ie.Cause,
+	criticalityDiagnostics *ie.CriticalityDiagnostics,
+) ([]byte, error) {
+	message := &ngapMessage.ErrorIndication{
+		Cause:                  cause,
+		CriticalityDiagnostics: criticalityDiagnostics,
+	}
+	if amfUENGAPID != nil {
+		message.AMFUENGAPID = &ie.AMFUENGAPID{Value: *amfUENGAPID}
+	}
+	if ranUENGAPID != nil {
+		message.RANUENGAPID = &ie.RANUENGAPID{Value: *ranUENGAPID}
+	}
+	return message.MarshalBinary()
 }
 
 func BuildUERadioCapabilityInfoIndication() ([]byte, error) {

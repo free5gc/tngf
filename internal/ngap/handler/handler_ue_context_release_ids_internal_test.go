@@ -59,8 +59,10 @@ func TestUEContextReleaseCommandIDPair(t *testing.T) {
 			messageID: 91, remoteMatch: true, incomplete: true, wantError: true, wantRemoteGone: true,
 		},
 		{name: "other AMF must not trigger local release", messageID: 91, remoteMatch: true, otherSender: true},
-		{name: "unspecified ID is not an established remote ID", messageID: context.AmfUeNgapIdUnspecified,
-			remoteMatch: true, wantError: true},
+		{
+			name: "unspecified ID is not an established remote ID", messageID: context.AmfUeNgapIdUnspecified,
+			remoteMatch: true, wantError: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			self := context.TNGFSelf()
