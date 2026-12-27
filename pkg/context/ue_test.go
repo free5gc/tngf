@@ -49,3 +49,18 @@ func TestTNGFUeRemoveWithoutRadiusSession(t *testing.T) {
 	ue := newRemovableUe()
 	ue.Remove() // must not panic when RadiusSession is nil
 }
+
+func TestTNGFUeRemoveBeforeIKEAndGTPSetup(t *testing.T) {
+	self := tngfContext.TNGFSelf()
+	ue := self.NewTngfUe()
+	if ue == nil {
+		t.Fatal("cannot create UE")
+	}
+	t.Cleanup(func() { self.DeleteTngfUe(ue.RanUeNgapId) })
+	ue.PduSessionList = map[int64]*tngfContext.PDUSession{4: nil, 5: {}}
+
+	ue.Remove()
+	if _, ok := self.UePoolLoad(ue.RanUeNgapId); ok {
+		t.Fatal("UE remains in pool after removal before IKE/GTP setup")
+	}
+}

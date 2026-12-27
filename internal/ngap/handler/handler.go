@@ -1144,6 +1144,24 @@ func HandleUEContextReleaseCommand(amf *context.TNGFAMF, message *ngapMessage.UE
 		return
 	}
 
+	if pair, ok := message.UENGAPIDs.Choice.(*ie.UENGAPIDPair); ok {
+		if pair.AMFUENGAPID == nil {
+			ngapLog.Error("AMFUENGAPID is nil in UENGAPIDPair")
+			return
+		}
+		if pair.AMFUENGAPID.Value != tngfUe.AmfUeNgapId {
+			ngapLog.Warn("UE Context Release Command: inconsistent remote UE NGAP ID")
+			cause = buildCause(&ie.CauseRadioNetwork{Value: ie.CauseRadioNetworkPresentInconsistentRemoteUENGAPID})
+			var ranID *int64
+			if pair.RANUENGAPID != nil {
+				ranID = &pair.RANUENGAPID.Value
+			}
+			ngap_message.SendErrorIndication(amf, &pair.AMFUENGAPID.Value, ranID, cause, nil)
+			releaseUEsWithRemoteNGAPID(amf, pair.AMFUENGAPID.Value)
+			return
+		}
+	}
+
 	if cause != nil {
 		printAndGetCause(cause)
 	}
@@ -1183,6 +1201,23 @@ func HandleUEContextReleaseCommand(amf *context.TNGFAMF, message *ngapMessage.UE
 	}
 
 	metricStatusOk = true
+}
+
+// TS 38.413 10.6 limits local release to established connections on the same
+// NG interface having the erroneous AP ID. Here the erroneous ID is the remote
+// (AMF) ID, not the valid local (RAN) ID used to detect the mismatch.
+func releaseUEsWithRemoteNGAPID(amf *context.TNGFAMF, amfID int64) {
+	if amfID == context.AmfUeNgapIdUnspecified {
+		return
+	}
+	for _, ue := range amf.TngfUeList {
+		if ue == nil || ue.AMF != amf || ue.AmfUeNgapId != amfID {
+			continue
+		}
+		if err := releaseTngfUeAndIkeSa(ue); err != nil {
+			ngapLog.Errorf("Local release after inconsistent remote UE NGAP ID failed: %+v", err)
+		}
+	}
 }
 
 func releaseTngfUeAndIkeSa(ue *context.TNGFUe) error {
