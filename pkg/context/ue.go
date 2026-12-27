@@ -273,10 +273,14 @@ func (ue *TNGFUe) Remove() {
 	// remove from TNGF context
 	tngfSelf := TNGFSelf()
 	tngfSelf.DeleteTngfUe(ue.RanUeNgapId)
-	tngfSelf.DeleteIKESecurityAssociation(ue.TNGFIKESecurityAssociation.LocalSPI)
+	if ue.TNGFIKESecurityAssociation != nil {
+		tngfSelf.DeleteIKESecurityAssociation(ue.TNGFIKESecurityAssociation.LocalSPI)
+	}
 	tngfSelf.DeleteInternalUEIPAddr(ue.IPSecInnerIP.String())
 	for _, pduSession := range ue.PduSessionList {
-		tngfSelf.DeleteTEID(pduSession.GTPConnection.IncomingTEID)
+		if pduSession != nil && pduSession.GTPConnection != nil {
+			tngfSelf.DeleteTEID(pduSession.GTPConnection.IncomingTEID)
+		}
 	}
 	// The pool is keyed by Calling Station ID. Only delete our own session: after a
 	// reconnect the same key may already hold a newer session that must stay.
